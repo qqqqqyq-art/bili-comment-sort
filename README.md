@@ -4,7 +4,7 @@
 
 ## 下载
 
-[下载补丁源码（GitHub 发布页）](https://github.com/qqqqqyq-art/bili-comment-sort/releases/tag/v0.1.0)。在发布页的 **Assets** 中选择 **Source code (zip)**。成品 APK 暂无公开下载。
+
 
 ## 功能
 
