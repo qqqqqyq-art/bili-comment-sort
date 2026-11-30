@@ -1,0 +1,17 @@
+/.build/
+/.local-signing/
+/.bili-signing-*/
+/dist/
+*.apk
+*.apks
+*.aab
+*.idsig
+*.dex
+*.jar
+*.zip
+*.jks
+*.keystore
+*.p12
+*.pem
+*.secret
+*.log
