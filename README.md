@@ -4,7 +4,7 @@
 
 ## 下载
 
- https://pan.baidu.com/s/1CGRYy8Z2iP3nTGxLOTM5kw?pwd=bcra 
+https://pan.baidu.com/s/1LIWenYOOh37qGYilWTlrzQ?pwd=xzn4
 
 [下载补丁源码（GitHub 发布页）](https://github.com/qqqqqyq-art/bili-comment-sort/releases/tag/v0.1.0)。在 **Assets** 中选择 **Source code (zip)**。
 
