@@ -26,3 +26,5 @@
 - **PiliPlus**是早期比较过的第三方客户端方案。项目自己的 README 记录了 PiliPala 与 PiliPalaX 的上游关系。 [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) · [维护者](https://github.com/bggRGjQaUbCoE) · [PiliPala](https://github.com/guozhigq/pilipala) · [guozhigq](https://github.com/guozhigq) · [PiliPalaX](https://github.com/orz12/PiliPalaX) · [orz12](https://github.com/orz12)
 
 本项目选择在使用者提供的官方安卓底包上直接应用小型补丁。上面两项是调研和技术参考，实际打包使用本仓库源码、JADX 中的 dexlib2 和 Android SDK 工具。
+
+开发者可从 [构建说明](build.md) 查看支持的底包校验值和工具配置。
