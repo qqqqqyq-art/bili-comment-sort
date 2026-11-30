@@ -54,41 +54,47 @@ final class FoldedComments {
         Object root = call(reply, "getRoot");
         if (rootId <= 0 || number(call(root, "getId")) != rootId) return reply;
 
-        if (!hasFoldSignal(reply, root)) return reply;
         String initialOffset = string(call(call(request, "getPagination"), "getOffset"));
-        if (!initialOffset.isEmpty()) return reply;
+        Object initialCursor = call(request, "getCursor");
+        if (!initialOffset.isEmpty() || number(call(initialCursor, "getNext")) != 0
+            || number(call(initialCursor, "getPrev")) != 0) return reply;
 
         var reader = new Reader(moss, request, rootId, () -> true);
         var ordinary = new ArrayList<Object>();
         var rows = new LinkedHashMap<Long, TimedReply>();
         var decorations = new ArrayList<CardPosition>();
         var offsets = new HashSet<String>();
-        offsets.add(initialOffset);
         Object page = reply;
         int scanned = 0;
+        boolean changed = false;
         while (true) {
             Object pageRoot = call(page, "getRoot");
             if (number(call(pageRoot, "getId")) != rootId) return reply;
             List<?> originals = (List<?>) call(pageRoot, "getRepliesList");
             ordinary.addAll(originals);
             FoldedComments expanded = reader.expand(page, originals);
+            changed |= expanded.changed;
             collectThreadPage(expanded, rows, decorations);
             scanned++;
             String next = string(call(call(page, "getPaginationReply"), "getNextOffset"));
-            if (next.isEmpty() || next.equals("no-next-offset")) break;
-            if (scanned >= PAGE_LIMIT || !offsets.add(next)) return reply;
+            if (next.equals("no-next-offset")) break;
+            long cursorNext = next.isEmpty() ? nextThreadCursor(page) : 0;
+            if (next.isEmpty() && cursorNext == 0) break;
+            String pageKey = next.isEmpty() ? "cursor:" + cursorNext : "offset:" + next;
+            if (scanned >= PAGE_LIMIT || !offsets.add(pageKey)) return reply;
             Thread.sleep(240L);
-            page = fetchThreadPage(moss, request, next);
+            page = fetchThreadPage(moss, request, next, cursorNext);
             if (page == null || !Boolean.TRUE.equals(call(page, "hasRoot"))) return reply;
         }
 
-        if (reader.shownFolded.isEmpty()) return reply;
+        if (scanned == 1 && !changed) return reply;
         var ranked = new ArrayList<>(rows.values());
-        if (ranked.stream().anyMatch(row -> row.time <= 0)) return reply;
+        boolean containsFolded = !reader.shownFolded.isEmpty();
+        if (containsFolded && ranked.stream().anyMatch(row -> row.time <= 0)) return reply;
         var preMergePositions = new HashMap<Long, Integer>();
         for (int index = 0; index < ranked.size(); index++) preMergePositions.put(ranked.get(index).id, index);
         boolean ascending = existingTimeRunsAscending(ordinary);
-        sortThreadByTime(ranked, ascending);
+        if (containsFolded) sortThreadByTime(ranked, ascending);
 
         var sortedRows = new ArrayList<Object>(ranked.size());
         var positions = new HashMap<Long, Integer>();
@@ -118,13 +124,9 @@ final class FoldedComments {
         return result;
     }
 
-    private static boolean hasFoldSignal(Object reply, Object root) throws ReflectiveOperationException {
-        if (Boolean.TRUE.equals(call(call(reply, "getSubjectControl"), "getHasFoldedReply")) ||
-            Boolean.TRUE.equals(call(call(root, "getReplyControl"), "getHasFoldedReply"))) return true;
-        for (Object card : (List<?>) call(reply, "getMixedCardsList")) {
-            if (Boolean.TRUE.equals(call(card, "hasFold"))) return true;
-        }
-        return false;
+    private static long nextThreadCursor(Object page) throws ReflectiveOperationException {
+        Object cursor = call(page, "getCursor");
+        return Boolean.TRUE.equals(call(cursor, "getIsEnd")) ? 0 : number(call(cursor, "getNext"));
     }
 
     private static void collectThreadPage(FoldedComments expanded, Map<Long, TimedReply> rows,
@@ -142,12 +144,21 @@ final class FoldedComments {
         }
     }
 
-    private static Object fetchThreadPage(Object moss, Object original, String offset) throws ReflectiveOperationException {
-        Object paging = staticCall(load(PAGINATION), "newBuilder");
-        call(paging, "setOffset", offset);
+    private static Object fetchThreadPage(Object moss, Object original, String offset, long cursorNext)
+            throws ReflectiveOperationException {
         Object request = builder(original);
-        call(request, "clearCursor");
-        call(request, "setPagination", call(paging, "build"));
+        if (offset.isEmpty()) {
+            Object cursor = builder(call(original, "getCursor"));
+            call(cursor, "clearPrev");
+            call(cursor, "setNext", cursorNext);
+            call(request, "clearPagination");
+            call(request, "setCursor", call(cursor, "build"));
+        } else {
+            Object paging = builder(call(original, "getPagination"));
+            call(paging, "setOffset", offset);
+            call(request, "clearCursor");
+            call(request, "setPagination", call(paging, "build"));
+        }
         return call(moss, "executeDetailList", call(request, "build"));
     }
 

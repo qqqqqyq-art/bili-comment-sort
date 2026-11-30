@@ -5,11 +5,15 @@ import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21t;
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction31i;
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c;
 import com.android.tools.smali.dexlib2.iface.ClassDef;
 import com.android.tools.smali.dexlib2.iface.Method;
 import com.android.tools.smali.dexlib2.iface.MethodImplementation;
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction;
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction;
+import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction;
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction;
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction;
 import com.android.tools.smali.dexlib2.immutable.ImmutableClassDef;
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod;
@@ -46,6 +50,9 @@ class PatchBilibili {
         "Lcom/bilibili/ship/theseus2/ugc/ad/AndroidUnderPlayerAdService;";
     private static final String RANKER = "Llocal/bilicomments/CommentOrdering;";
     private static final String KMOSS = "Lcom/bapis/bilibili/main/community/reply/v1/KReplyMoss;";
+    private static final String COMPOSER = "Landroidx/compose/runtime/Composer;";
+    private static final String PAINTER = "Landroidx/compose/ui/graphics/painter/Painter;";
+    private static final int UP_VECTOR_RESOURCE = 0x7f0811bc; // drawable/ic_info_uploader_name
 
     private static List<Target> targets() {
         var list = new ArrayList<>(List.of(
@@ -66,10 +73,37 @@ class PatchBilibili {
                 body -> cycleBefore(body, "/data/source/v1/e;->a(", "cycleV3", 12)),
             new Target("classes28.dex", "Lkntr/common/comment/card/reducer/SortReducerKt$onSortAction$1;",
                 "invokeSuspend", "Ljava/lang/Object;",
-                body -> cycleBefore(body, "Lpyh2;", "cycleKmp", 8))
+                body -> cycleBefore(body, "Lpyh2;", "cycleKmp", 8)),
+            new Target("classes28.dex", "Lcom/bilibili/compose/iconfont/BiliIconfont;",
+                "getUploader_name_square_line_500", PAINTER, 2, PatchBilibili::useBundledUploaderVector)
         ));
         list.addAll(kmpTransportTargets());
         return list;
+    }
+
+    private static MethodImplementation useBundledUploaderVector(MethodImplementation body) {
+        var copy = new MutableMethodImplementation(body);
+        var instructions = copy.getInstructions();
+        for (int index = 2; index < instructions.size(); index++) {
+            var invocation = instructions.get(index);
+            if (invocation.getOpcode() != Opcode.INVOKE_STATIC
+                || !references(invocation, "->rememberIconFontPainterByChar(C" + COMPOSER + "I)" + PAINTER)) continue;
+            var glyph = instructions.get(index - 2);
+            if (!(invocation instanceof FiveRegisterInstruction registers) || registers.getRegisterCount() != 3
+                || !(glyph instanceof NarrowLiteralInstruction literal) || literal.getNarrowLiteral() != 0xeb79
+                || !(glyph instanceof OneRegisterInstruction register)
+                || register.getRegisterA() != registers.getRegisterC()) {
+                throw new IllegalStateException("Unexpected uploader icon painter implementation");
+            }
+            copy.replaceInstruction(index - 2, new BuilderInstruction31i(Opcode.CONST,
+                register.getRegisterA(), UP_VECTOR_RESOURCE));
+            copy.replaceInstruction(index, new BuilderInstruction35c(Opcode.INVOKE_STATIC, 3,
+                registers.getRegisterC(), registers.getRegisterD(), registers.getRegisterE(), 0, 0,
+                new ImmutableMethodReference("Landroidx/compose/ui/res/PainterResources_androidKt;",
+                    "painterResource", List.of("I", COMPOSER, "I"), PAINTER)));
+            return copy;
+        }
+        throw new IllegalStateException("Missing uploader icon painter");
     }
 
     private static List<Target> kmpTransportTargets() {

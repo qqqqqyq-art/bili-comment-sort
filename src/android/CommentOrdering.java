@@ -382,9 +382,10 @@ public final class CommentOrdering {
 
     private static Object ranked(Scan scan, int chosen) throws ReflectiveOperationException {
         List<Row> ordered = new ArrayList<>(scan.rows);
-        Comparator<Row> primary = chosen == 1 ? Comparator.comparingLong(r -> r.replies)
-            : Comparator.comparingLong(r -> r.likes);
-        ordered.sort(primary.reversed().thenComparing(Comparator.comparingLong((Row r) -> r.time).reversed())
+        Comparator<Row> byReplies = Comparator.comparingLong((Row row) -> row.replies).reversed();
+        Comparator<Row> byLikes = Comparator.comparingLong((Row row) -> row.likes).reversed();
+        Comparator<Row> ranking = chosen == 1 ? byReplies.thenComparing(byLikes) : byLikes.thenComparing(byReplies);
+        ordered.sort(ranking.thenComparing(Comparator.comparingLong((Row r) -> r.time).reversed())
             .thenComparingLong(r -> r.id));
         List<Object> protobufRows = new ArrayList<>(ordered.size());
         for (Row row : ordered) protobufRows.add(row.protobuf);
